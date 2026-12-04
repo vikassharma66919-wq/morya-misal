@@ -221,9 +221,8 @@ html{-webkit-text-size-adjust:100%}
   <div id="kLogin"><img class="lg"><h2>Kitchen Panel</h2>
     <input id="pin" type="password" inputmode="numeric" placeholder="PIN"><button class="pb" id="pinGo">Open</button><p id="pinErr" style="color:#f87171;margin-top:8px"></p></div>
   <div id="kMain" style="display:none">
-    <div id="sndBar" style="display:none;background:#fef3c7;color:#92400e;padding:10px 20px;font-weight:700;font-size:.88rem;text-align:center;cursor:pointer">Sound is off in this browser. Tap here to enable alerts for new orders.</div>
     <div class="ktop"><div class="kbrand"><img class="lg"><div><b>Morya Misal · Kitchen</b><small id="kLive"></small></div></div>
-      <div class="kbtns"><span id="kclock"></span><button class="kb" id="kTest">Test Sound</button><button class="kb" id="kSound">Sound: On</button><button class="kb" id="kOut">Lock</button></div></div>
+      <div class="kbtns"><span id="kclock"></span><button class="kb" id="kSound">Sound: On</button><button class="kb" id="kOut">Lock</button></div></div>
     <div class="kbody"><div class="kf" id="kview"><button class="kb on" data-v="o">Orders</button><button class="kb" data-v="m">Menu Photos</button><button class="kb" data-v="s">Payment Settings</button></div>
       <div id="kOrders"><div class="kst" id="kst"></div><div class="kf" id="kf"></div><div class="kg" id="kg"></div></div>
       <div id="kmenu" style="display:none"></div><div id="kset" style="display:none"></div></div>
@@ -245,8 +244,7 @@ const KITCHEN_PIN = "1234";          // PIN for the kitchen panel - change it
 const KITCHEN_HASH = "#kitchen";     // hidden path: your-site/index.html#kitchen
 const FIREBASE_DB = "https://morya-misal-40d9e-default-rtdb.asia-southeast1.firebasedatabase.app";              // e.g. "https://your-project-default-rtdb.firebaseio.com"  (empty = works on this device only)
 const TABLES = 8;
-const UPI_ID = "";                   // YOUR UPI ID, e.g. "9876543210@ybl". Customers pay to this ID. It is kept in this file on purpose so nobody can change it from outside.
-const PAYEE_NAME = "Morya Misal";    // name shown in the customer's UPI app
+const UPI_ID = "";                   // e.g. "9876543210@ybl" - if set, a "Pay via UPI" button appears after ordering
 /* ========================================================== */
 const U = id => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=300&q=70`;
 const SP = {id:'1626777552726-4a6b54c97e46',g:'1606491956689-2ea866880c84',sp:'1631452180519-c014fe946bc7'};
@@ -416,15 +414,25 @@ async function pollMine(){
 setInterval(pollMine,4000);
 
 /* ================= KITCHEN PANEL ================= */
-let kOn=false,kTimer,seen=new Set(),kFilter='active',sound=true,actx,lastRing=0;
-function audioInit(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume()}catch(e){}}
-function tone(f,t,d,v){const o=actx.createOscillator(),g=actx.createGain(),n=actx.currentTime+t;o.type='sine';o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(v,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.start(n);o.stop(n+d+.05)}
-function beep(){
-  if(!sound)return;audioInit();if(!actx||actx.state!=='running')return;
-  [[988,0],[1319,.26],[988,.52],[1319,.78]].forEach(x=>tone(x[0],x[1],.24,.7));
-  try{navigator.vibrate&&navigator.vibrate([250,120,250])}catch(e){}
+let kOn=false,kTimer,seen=new Set(),kFilter='active',sound=true,actx;
+async function beep(){
+  if(!sound)return;
+  try{
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)throw new Error('AudioContext is not supported by this browser');
+    actx=actx||new AudioCtx();
+    if(actx.state==='suspended')await actx.resume();
+    [880,1100,880].forEach((f,i)=>{
+      const o=actx.createOscillator(),g=actx.createGain();
+      o.type='sine';o.frequency.value=f;o.connect(g);g.connect(actx.destination);
+      const t=actx.currentTime+i*.25;
+      g.gain.setValueAtTime(.001,t);
+      g.gain.exponentialRampToValueAtTime(.3,t+.03);
+      g.gain.exponentialRampToValueAtTime(.001,t+.2);
+      o.start(t);o.stop(t+.22);
+    });
+  }catch(e){console.warn('Kitchen notification sound failed:',e);}
 }
-addEventListener('pointerdown',()=>{if($('kitchen').style.display==='block')audioInit()});
 function route(){
   const k=location.hash===KITCHEN_HASH;
   $('app').style.display=k?'none':'block';$('kitchen').style.display=k?'block':'none';
@@ -434,20 +442,29 @@ function route(){
 window.onhashchange=route;
 $('pinGo').onclick=()=>{if($('pin').value===KITCHEN_PIN){LS.set('mm_kauth',Date.now()+12*3600e3);unlock()}else $('pinErr').textContent='Incorrect PIN'};
 $('pin').onkeydown=e=>{if(e.key==='Enter')$('pinGo').click()};
-$('kTest').onclick=()=>{const t=sound;sound=true;beep();sound=t};
-$('sndBar').onclick=()=>{audioInit();setTimeout(()=>beep(),150)};
 $('kOut').onclick=()=>{LS.set('mm_kauth',0);location.reload()};
-$('kSound').onclick=()=>{sound=!sound;$('kSound').textContent=sound?'Sound: On':'Sound: Off';if(sound)beep()};
-function unlock(){audioInit();$('kLogin').style.display='none';$('kMain').style.display='block';clearInterval(kTimer);kLoad(true);kTimer=setInterval(kLoad,3000)}
+$('kSound').onclick=async()=>{
+  sound=!sound;
+  $('kSound').textContent=sound?'Sound: On':'Sound: Off';
+  if(sound){
+    try{
+      const AudioCtx=window.AudioContext||window.webkitAudioContext;
+      if(AudioCtx){actx=actx||new AudioCtx();if(actx.state==='suspended')await actx.resume();}
+      await beep();
+    }catch(e){console.warn('Could not enable kitchen sound:',e);}
+  }
+};
+function unlock(){$('kLogin').style.display='none';$('kMain').style.display='block';clearInterval(kTimer);kLoad(true);kTimer=setInterval(kLoad,3000)}
+let lastKitchenData='';
 async function kLoad(first){
   const norm=o=>{o.items=Object.values(o.items||{}).map(i=>({...i,addons:Object.values(i.addons||{})}));o.note=o.note||'';o.name=o.name||'';return o};
   const all=Object.values(await DB.all()).filter(o=>o&&o.id).map(norm).sort((a,b)=>a.time-b.time);
-  const fresh=all.filter(o=>o.status==='new'&&!seen.has(o.id)),pend=all.filter(o=>o.status==='new').length;
-  all.forEach(o=>seen.add(o.id));
-  if(pend&&(fresh.length||Date.now()-lastRing>10000)){beep();lastRing=Date.now()}
-  document.title=pend?'('+pend+') New Order - Kitchen':'Kitchen — Morya Misal';
-  $('sndBar').style.display=(sound&&(!actx||actx.state!=='running'))?'block':'none';
-  window._k=all;kRender();
+  const fresh=all.filter(o=>o.status==='new'&&!seen.has(o.id));
+  all.forEach(o=>seen.add(o.id));if(!first&&fresh.length)beep();
+  window._k=all;
+  const snapshot=JSON.stringify(all);
+  if(first||snapshot!==lastKitchenData){lastKitchenData=snapshot;kRender()}
+  else $('kclock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 }
 const payLine=o=>o.pay==='online'?(o.pstat==='paid'?'<div class="pay p-paid">Paid online (confirmed)</div>':o.pstat==='claimed'?`<div class="pay p-claimed">Online: customer says paid. Please verify in your UPI app${o.utr?' &middot; Ref '+esc(o.utr):''}</div>`:'<div class="pay p-pending">Online payment: not paid yet</div>'):'<div class="pay p-counter">Collect payment at counter</div>';
 const SL={new:'NEW',preparing:'PREPARING',ready:'READY',done:'SERVED'};
@@ -467,7 +484,7 @@ function kRender(){
     ${o.note?`<div class="kn"><b>Note:</b> ${esc(o.note)}</div>`:''}
     ${payLine(o)}<div class="kfoot"><b>₹${o.total}</b><div class="ka">${o.pay==='online'&&o.pstat!=='paid'?`<button class="cp" data-o="${o.id}" data-pp="1">Confirm Payment</button>`:''}${o.status==='new'?`<button class="pr2" data-o="${o.id}" data-s="preparing">Start Preparing</button>`:''}${o.status==='preparing'?`<button class="rd" data-o="${o.id}" data-s="ready">Mark Ready</button>`:''}${o.status==='ready'?`<button class="dn" data-o="${o.id}" data-s="done">Mark Served</button>`:''}</div></div></div>`}).join(''):'<div class="kempty">No orders yet</div>';
 }
-setInterval(()=>{if($('kMain').style.display==='block')kRender()},20000);
+setInterval(()=>{if($('kMain').style.display==='block')$('kclock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})},20000);
 $('kf').onclick=e=>{const b=e.target.closest('[data-f]');if(b){kFilter=b.dataset.f;kRender()}};
 $('kg').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;await DB.patch(b.dataset.o,b.dataset.pp?{pstat:'paid'}:{status:b.dataset.s});kLoad()};
 $('kLive').textContent=FIREBASE_DB?'Live sync':'Local mode (this device only)';
@@ -476,9 +493,9 @@ const LOGO="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFB
 document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);$('fav').href=LOGO;
 const hh=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');hh();addEventListener('resize',hh);
 let lastPay='';
-const upiOK=()=>!!UPI_ID&&!(OV.cfg&&OV.cfg.on===false);
+const upiOK=()=>!!((OV.cfg&&OV.cfg.upi)||UPI_ID);
 function payR(o){
-  const u=UPI_ID,n=PAYEE_NAME,b=$('upi');
+  const u=(OV.cfg&&OV.cfg.upi)||UPI_ID,n=(OV.cfg&&OV.cfg.name)||'Morya Misal',b=$('upi');
   if(o.pay!=='online'){b.innerHTML='<div class="pnote" style="text-align:center">Please pay at the counter.</div>';return}
   if(o.pstat==='paid'){b.innerHTML='<div class="pok">Payment confirmed. Thank you!</div>';return}
   if(o.pstat==='claimed'){b.innerHTML='<div class="pwait">Payment submitted. Waiting for the restaurant to confirm.</div>';return}
@@ -527,8 +544,8 @@ $('kmenu').onclick=e=>{
 };
 async function loadMenu(){if(!FIREBASE_DB)return;try{const j=await (await fetch(FIREBASE_DB+'/menu.json')).json();OV=(j&&!j.error)?j:{};LS.set('mm_menu',OV);build();tabsR();render();if($('kmenu').style.display==='block')mRender()}catch(e){}}
 $('kview').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;document.querySelectorAll('#kview .kb').forEach(x=>x.classList.toggle('on',x===b));$('kOrders').style.display=v==='o'?'block':'none';$('kmenu').style.display=v==='m'?'block':'none';$('kset').style.display=v==='s'?'block':'none';if(v==='m')mRender();if(v==='s')setR()};
-function setR(){const on=!(OV.cfg&&OV.cfg.on===false);$('kset').innerHTML=`<div class="sbox"><h3>Online Payment (UPI)</h3>${UPI_ID?`<p class="kview-note">Customers pay to: <b>${esc(UPI_ID)}</b></p><label class="chk"><input type="checkbox" id="sOn"${on?' checked':''}> Accept online payments</label><button class="pb" id="sSave">Save</button><p class="kview-note" id="sMsg"></p><p class="kview-note">To change the UPI ID, edit <b>UPI_ID</b> at the top of index.html. It is kept in the file for safety, so no one can redirect payments from outside.</p>`:`<p class="kview-note">Online payment is off. To turn it on, put your UPI ID in <b>UPI_ID</b> at the top of index.html and upload the file again.</p>`}</div>`}
-$('kset').onclick=async e=>{if(e.target.id!=='sSave')return;OV.cfg={on:$('sOn').checked};await pushMenu('cfg');$('sMsg').textContent='Saved. Online payment is '+(OV.cfg.on?'ON.':'OFF.')};
+function setR(){const c=OV.cfg||{};$('kset').innerHTML=`<div class="sbox"><h3>Online Payment (UPI)</h3><p class="kview-note">Customers can pay online through any UPI app. Enter the UPI ID that should receive the money. Leave it empty to turn online payment off.</p><label class="fl">UPI ID</label><input class="inp" id="sUpi" value="${esc(c.upi||UPI_ID)}" placeholder="name@bank"><label class="fl">Payee name</label><input class="inp" id="sName" value="${esc(c.name||'Morya Misal')}"><button class="pb" id="sSave">Save</button><p class="kview-note" id="sMsg"></p></div>`}
+$('kset').onclick=async e=>{if(e.target.id!=='sSave')return;OV.cfg={upi:$('sUpi').value.trim(),name:$('sName').value.trim()||'Morya Misal'};await pushMenu('cfg');$('sMsg').textContent='Saved. '+(OV.cfg.upi?'Online payment is ON.':'Online payment is OFF.')};
 loadImgs();loadMenu();
 render();bar();pollMine();route();
 </script>
