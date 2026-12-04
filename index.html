@@ -159,6 +159,22 @@ header{background:radial-gradient(circle at 15% 0%,#fb923c,transparent 55%),line
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .chk{display:flex;gap:8px;align-items:center;font-weight:600;margin:10px 0;font-size:.92rem}
 textarea.inp{resize:vertical;font-family:inherit}
+button,label,select{touch-action:manipulation}
+html{-webkit-text-size-adjust:100%}
+.mb{max-height:85vh;max-height:85dvh;padding-bottom:calc(20px + env(safe-area-inset-bottom));overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.mb>#cmOk,.mb>#place,.mb>#emSave{position:sticky;bottom:0;z-index:3;box-shadow:0 -14px 12px -2px #fff}
+.bar{bottom:calc(12px + env(safe-area-inset-bottom))}
+.payopt{display:none;gap:8px;margin:12px 0 4px}
+.payopt label{flex:1;border:1.5px solid var(--bd);border-radius:10px;padding:10px;font-weight:700;font-size:.84rem;display:flex;gap:8px;align-items:center;cursor:pointer}
+.payopt label:has(input:checked){border-color:var(--p);background:#fff5f5;color:var(--p)}
+.pnote{font-size:.8rem;color:var(--mu);margin-top:8px;text-align:left}
+.pok,.pwait{padding:12px;border-radius:10px;font-weight:700;margin-top:8px;font-size:.9rem}
+.pok{background:#dcfce7;color:#166534}.pwait{background:#fef3c7;color:#92400e}
+.pay{font-size:.82rem;font-weight:700;padding:8px 12px;border-radius:10px;margin-bottom:12px}
+.p-counter{background:#f3f4f6;color:#4b5563}.p-pending{background:#fef3c7;color:#92400e}.p-claimed{background:#dbeafe;color:#1d4ed8}.p-paid{background:#dcfce7;color:#166534}
+.ka{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.ka .cp{background:#0f766e;box-shadow:none}
+.sbox{max-width:480px;background:#fff;padding:22px;border-radius:16px;border:1px solid #eef0f4;box-shadow:0 2px 10px rgba(17,24,39,.05)}
+.sbox h3{margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -188,6 +204,7 @@ textarea.inp{resize:vertical;font-family:inherit}
 
 <div class="ov" id="cart"><div class="mb"><div class="mh"><h3>Your Order Summary</h3><button class="x" data-x="cart">×</button></div>
   <div id="cartI"></div><div class="bill" id="bill"></div>
+  <div class="payopt" id="payOpt"><label><input type="radio" name="pm" value="counter" checked> Pay at Counter</label><label><input type="radio" name="pm" value="online"> Pay Online (UPI)</label></div>
   <input class="inp" id="name" placeholder="Your name (optional)">
   <input class="inp" id="note" placeholder="Special instruction? (e.g., Medium spicy, Less oil)">
   <button class="pb" id="place">Confirm &amp; Place Order</button></div></div>
@@ -204,11 +221,12 @@ textarea.inp{resize:vertical;font-family:inherit}
   <div id="kLogin"><img class="lg"><h2>Kitchen Panel</h2>
     <input id="pin" type="password" inputmode="numeric" placeholder="PIN"><button class="pb" id="pinGo">Open</button><p id="pinErr" style="color:#f87171;margin-top:8px"></p></div>
   <div id="kMain" style="display:none">
+    <div id="sndBar" style="display:none;background:#fef3c7;color:#92400e;padding:10px 20px;font-weight:700;font-size:.88rem;text-align:center;cursor:pointer">Sound is off in this browser. Tap here to enable alerts for new orders.</div>
     <div class="ktop"><div class="kbrand"><img class="lg"><div><b>Morya Misal · Kitchen</b><small id="kLive"></small></div></div>
-      <div class="kbtns"><span id="kclock"></span><button class="kb" id="kSound">Sound: On</button><button class="kb" id="kOut">Lock</button></div></div>
-    <div class="kbody"><div class="kf" id="kview"><button class="kb on" data-v="o">Orders</button><button class="kb" data-v="m">Menu Photos</button></div>
+      <div class="kbtns"><span id="kclock"></span><button class="kb" id="kTest">Test Sound</button><button class="kb" id="kSound">Sound: On</button><button class="kb" id="kOut">Lock</button></div></div>
+    <div class="kbody"><div class="kf" id="kview"><button class="kb on" data-v="o">Orders</button><button class="kb" data-v="m">Menu Photos</button><button class="kb" data-v="s">Payment Settings</button></div>
       <div id="kOrders"><div class="kst" id="kst"></div><div class="kf" id="kf"></div><div class="kg" id="kg"></div></div>
-      <div id="kmenu" style="display:none"></div></div>
+      <div id="kmenu" style="display:none"></div><div id="kset" style="display:none"></div></div>
   </div>
 </div>
 
@@ -225,9 +243,10 @@ textarea.inp{resize:vertical;font-family:inherit}
 /* ================= SETTINGS (edit these) ================= */
 const KITCHEN_PIN = "1234";          // PIN for the kitchen panel - change it
 const KITCHEN_HASH = "#kitchen";     // hidden path: your-site/index.html#kitchen
-const FIREBASE_DB = "https://morya-misal-40d9e-default-rtdb.asia-southeast1.firebasedatabase.app";
+const FIREBASE_DB = "https://morya-misal-40d9e-default-rtdb.asia-southeast1.firebasedatabase.app";              // e.g. "https://your-project-default-rtdb.firebaseio.com"  (empty = works on this device only)
 const TABLES = 8;
-const UPI_ID = "";                   // e.g. "9876543210@ybl" - if set, a "Pay via UPI" button appears after ordering
+const UPI_ID = "";                   // YOUR UPI ID, e.g. "9876543210@ybl". Customers pay to this ID. It is kept in this file on purpose so nobody can change it from outside.
+const PAYEE_NAME = "Morya Misal";    // name shown in the customer's UPI app
 /* ========================================================== */
 const U = id => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=300&q=70`;
 const SP = {id:'1626777552726-4a6b54c97e46',g:'1606491956689-2ea866880c84',sp:'1631452180519-c014fe946bc7'};
@@ -363,6 +382,7 @@ function bar(){
 }
 $('bar').onclick=()=>{cartR();$('cart').classList.add('on')};
 function cartR(){
+  $('payOpt').style.display=upiOK()?'flex':'none';
   let s=0;$('cartI').innerHTML=cart.map((c,i)=>{s+=c.unitPrice*c.qty;return `<div class="cr"><div><div style="font-weight:800">${esc(c.name)}</div>${c.addons.length?`<div style="font-size:.78rem;color:var(--mu)">${esc(c.addons.join(' • '))}</div>`:''}<div style="font-weight:700;color:var(--p);margin-top:3px">₹${c.unitPrice*c.qty}</div></div><div class="qb"><button data-i="${i}" data-d="-1">-</button><b>${c.qty}</b><button data-i="${i}" data-d="1">+</button></div></div>`}).join('');
   $('bill').innerHTML=`<div class="bl"><span>Table / Order Type</span><b>${esc(tbl.value)}</b></div><div class="bl"><span>Items Subtotal</span><span>₹${s}</span></div><div class="bl bg"><span>Total Payable</span><span>₹${s}/-</span></div>${tbl.value==='Parcel'?'<div style="font-size:.76rem;color:#b45309;margin-top:4px">*Extra parcel charges applicable at counter.</div>':''}`;
 }
@@ -370,14 +390,16 @@ $('cartI').onclick=e=>{const b=e.target.closest('button[data-i]');if(!b)return;c
 $('place').onclick=async()=>{
   if(!cart.length)return;
   const id='MM'+Date.now().toString().slice(-6),total=cart.reduce((a,i)=>a+i.unitPrice*i.qty,0);
-  const o={id,table:tbl.value,name:$('name').value.trim(),note:$('note').value.trim(),items:cart,total,status:'new',time:Date.now()};
+  const pm=upiOK()&&(document.querySelector('input[name=pm]:checked')||{}).value==='online'?'online':'counter';
+  const o={id,table:tbl.value,name:$('name').value.trim(),note:$('note').value.trim(),items:cart,total,status:'new',pay:pm,pstat:pm==='online'?'pending':'counter',time:Date.now()};
   $('place').disabled=true;await DB.put(id,o);$('place').disabled=false;
   myOrder=id;LS.set('mm_my',id);
   $('rcpt').innerHTML=`<b>Order ID:</b> ${id}<br><b>Location:</b> ${esc(o.table)}${o.name?`<br><b>Name:</b> ${esc(o.name)}`:''}<hr style="margin:8px 0;border:none;border-top:1px dashed #d97706">`+o.items.map(i=>`• <b>${esc(i.name)}</b> ×${i.qty} — ₹${i.unitPrice*i.qty}${i.addons.length?`<br><small style="color:#6b7280">&nbsp;&nbsp;(${esc(i.addons.join(', '))})</small>`:''}`).join('<br>')+(o.note?`<br><br><b>Note:</b> ${esc(o.note)}`:'')+`<hr style="margin:8px 0;border:none;border-top:1px dashed #d97706"><b style="color:#c82d15">Grand Total: ₹${total}/-</b>`;
-  $('upi').innerHTML=UPI_ID?`<a class="upi" href="upi://pay?pa=${UPI_ID}&pn=Morya%20Misal&am=${total}&cu=INR&tn=${id}">Pay ₹${total} via UPI</a>`:'';
+  lastPay='';payR(o);lastPay=o.pay+o.pstat;
   cart=[];$('note').value='';save();$('cart').classList.remove('on');$('ok').classList.add('on');pollMine();
 };
 $('more').onclick=()=>$('ok').classList.remove('on');
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('on')}));
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>$(b.dataset.x).classList.remove('on'));
 $('track').onclick=()=>$('ok').classList.add('on');
 const ST=['new','preparing','ready','done'],STL={new:'Received',preparing:'Preparing',ready:'Ready!',done:'Served'};
@@ -385,6 +407,7 @@ async function pollMine(){
   if(!myOrder)return;
   const o=await DB.one(myOrder);if(!o)return;
   const k=ST.indexOf(o.status);
+  if(o.pay){const key=o.pay+o.pstat;if(key!==lastPay){lastPay=key;payR(o)}}
   $('steps').innerHTML=ST.map((s,i)=>`<div class="${i<=k?'d':''}"><b>${i<=k?'✓':i+1}</b>${STL[s]}</div>`).join('');
   const t=$('track');
   if(o.status==='done'){t.style.display='none';myOrder=null;LS.set('mm_my',null)}
@@ -393,11 +416,15 @@ async function pollMine(){
 setInterval(pollMine,4000);
 
 /* ================= KITCHEN PANEL ================= */
-let kOn=false,kTimer,seen=new Set(),kFilter='active',sound=true,actx;
+let kOn=false,kTimer,seen=new Set(),kFilter='active',sound=true,actx,lastRing=0;
+function audioInit(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume()}catch(e){}}
+function tone(f,t,d,v){const o=actx.createOscillator(),g=actx.createGain(),n=actx.currentTime+t;o.type='sine';o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(v,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.start(n);o.stop(n+d+.05)}
 function beep(){
-  if(!sound)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
-  [880,1100,880].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.25,actx.currentTime+i*.22);o.start(actx.currentTime+i*.22);o.stop(actx.currentTime+i*.22+.16)})}catch(e){}
+  if(!sound)return;audioInit();if(!actx||actx.state!=='running')return;
+  [[988,0],[1319,.26],[988,.52],[1319,.78]].forEach(x=>tone(x[0],x[1],.24,.7));
+  try{navigator.vibrate&&navigator.vibrate([250,120,250])}catch(e){}
 }
+addEventListener('pointerdown',()=>{if($('kitchen').style.display==='block')audioInit()});
 function route(){
   const k=location.hash===KITCHEN_HASH;
   $('app').style.display=k?'none':'block';$('kitchen').style.display=k?'block':'none';
@@ -407,16 +434,22 @@ function route(){
 window.onhashchange=route;
 $('pinGo').onclick=()=>{if($('pin').value===KITCHEN_PIN){LS.set('mm_kauth',Date.now()+12*3600e3);unlock()}else $('pinErr').textContent='Incorrect PIN'};
 $('pin').onkeydown=e=>{if(e.key==='Enter')$('pinGo').click()};
+$('kTest').onclick=()=>{const t=sound;sound=true;beep();sound=t};
+$('sndBar').onclick=()=>{audioInit();setTimeout(()=>beep(),150)};
 $('kOut').onclick=()=>{LS.set('mm_kauth',0);location.reload()};
 $('kSound').onclick=()=>{sound=!sound;$('kSound').textContent=sound?'Sound: On':'Sound: Off';if(sound)beep()};
-function unlock(){$('kLogin').style.display='none';$('kMain').style.display='block';clearInterval(kTimer);kLoad(true);kTimer=setInterval(kLoad,3000)}
+function unlock(){audioInit();$('kLogin').style.display='none';$('kMain').style.display='block';clearInterval(kTimer);kLoad(true);kTimer=setInterval(kLoad,3000)}
 async function kLoad(first){
   const norm=o=>{o.items=Object.values(o.items||{}).map(i=>({...i,addons:Object.values(i.addons||{})}));o.note=o.note||'';o.name=o.name||'';return o};
   const all=Object.values(await DB.all()).filter(o=>o&&o.id).map(norm).sort((a,b)=>a.time-b.time);
-  const fresh=all.filter(o=>o.status==='new'&&!seen.has(o.id));
-  all.forEach(o=>seen.add(o.id));if(!first&&fresh.length)beep();
+  const fresh=all.filter(o=>o.status==='new'&&!seen.has(o.id)),pend=all.filter(o=>o.status==='new').length;
+  all.forEach(o=>seen.add(o.id));
+  if(pend&&(fresh.length||Date.now()-lastRing>10000)){beep();lastRing=Date.now()}
+  document.title=pend?'('+pend+') New Order - Kitchen':'Kitchen — Morya Misal';
+  $('sndBar').style.display=(sound&&(!actx||actx.state!=='running'))?'block':'none';
   window._k=all;kRender();
 }
+const payLine=o=>o.pay==='online'?(o.pstat==='paid'?'<div class="pay p-paid">Paid online (confirmed)</div>':o.pstat==='claimed'?`<div class="pay p-claimed">Online: customer says paid. Please verify in your UPI app${o.utr?' &middot; Ref '+esc(o.utr):''}</div>`:'<div class="pay p-pending">Online payment: not paid yet</div>'):'<div class="pay p-counter">Collect payment at counter</div>';
 const SL={new:'NEW',preparing:'PREPARING',ready:'READY',done:'SERVED'};
 function kRender(){
   const all=window._k||[],today=new Date().toDateString(),td=all.filter(o=>new Date(o.time).toDateString()===today);
@@ -432,16 +465,26 @@ function kRender(){
     <div class="km"><span class="stt s-${o.status}">${SL[o.status]}</span><small>#${o.id} &middot; ${new Date(o.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} &middot; ${m} min${late?' &middot; <b style="color:#dc2626">DELAYED</b>':''}</small></div></div>
     <ul>${o.items.map(i=>`<li><span class="q">${i.qty}&times;</span><div>${esc(i.name)}${i.addons.length?`<em>${esc(i.addons.join(' / '))}</em>`:''}</div></li>`).join('')}</ul>
     ${o.note?`<div class="kn"><b>Note:</b> ${esc(o.note)}</div>`:''}
-    <div class="kfoot"><b>₹${o.total}</b><div class="ka">${o.status==='new'?`<button class="pr2" data-o="${o.id}" data-s="preparing">Start Preparing</button>`:''}${o.status==='preparing'?`<button class="rd" data-o="${o.id}" data-s="ready">Mark Ready</button>`:''}${o.status==='ready'?`<button class="dn" data-o="${o.id}" data-s="done">Mark Served</button>`:''}</div></div></div>`}).join(''):'<div class="kempty">No orders yet</div>';
+    ${payLine(o)}<div class="kfoot"><b>₹${o.total}</b><div class="ka">${o.pay==='online'&&o.pstat!=='paid'?`<button class="cp" data-o="${o.id}" data-pp="1">Confirm Payment</button>`:''}${o.status==='new'?`<button class="pr2" data-o="${o.id}" data-s="preparing">Start Preparing</button>`:''}${o.status==='preparing'?`<button class="rd" data-o="${o.id}" data-s="ready">Mark Ready</button>`:''}${o.status==='ready'?`<button class="dn" data-o="${o.id}" data-s="done">Mark Served</button>`:''}</div></div></div>`}).join(''):'<div class="kempty">No orders yet</div>';
 }
 setInterval(()=>{if($('kMain').style.display==='block')kRender()},20000);
 $('kf').onclick=e=>{const b=e.target.closest('[data-f]');if(b){kFilter=b.dataset.f;kRender()}};
-$('kg').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;await DB.patch(b.dataset.o,{status:b.dataset.s});kLoad()};
+$('kg').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;await DB.patch(b.dataset.o,b.dataset.pp?{pstat:'paid'}:{status:b.dataset.s});kLoad()};
 $('kLive').textContent=FIREBASE_DB?'Live sync':'Local mode (this device only)';
 
 const LOGO="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCACgAKADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6CzRmmk0ZrqELmikzTo0aVgiKWY9AKQgzU9vazXHKLx/ePAq/aaSqYefDt/d7D/GtAKAMDgVlKfYZQh0tF5lYufQcCrSQRRfcRR+FS7aNtQ22UJRSkADJNYev+NNB8NSRw6lfxxzyI7pCvzOwVdx4HTjpnrUuSWrLp051JctNNvyNuiuF0n4zeFtb1ez0uza9aa7fy0Z4dqqccZJPfpXQ2fjLw5fvGlvrNk7yyvBGpkCl3X7ygHrjIqI1YS2Z01svxNF2q02uuz/rozXaNW6qDUTWq/wkirG2jbWhxlNo2TqOPWkFXdtRPbg8rwfSncRCKUUmCpwRg0ooEOFKKaKcKQznaKKWNGlcIgyzHAFdVxDoIHuJBHGMk/pW9Z2cdouF5Y9WPU0lnaLaRbRyx+83rVgdawlK47DqKKKgAoorkPif44/4Qbw99pgVHv7l/KtkfkZxksR3AH64qZzUIuT2N8Nh6mIqxo0leUnZHkXxL+LOqa+LrQYrV9Nt4bllkYOwklRTgKw4x6kfSvPbrUri9FuZ5DJJBGIlkJy2wfdBPtkge3Hart94r1fU9Rm1K9uI7i7mUK0kkEbEAdAAVwKrDVWdybq1tLgEYIMQQ/UFMHNfP1arqSbbP2nAYCODpRhCklbs76213X6i6FfDTNXtb7O027+YpH94Akfrii0tbzXL+z0+xjee4ciOJB1LE5J9uSTmqPevoT4HeBIdI0dPEd5GGvr5cw5H+ph7Y926n2wPWnh6Tqy5OhlneYU8uovEyV5PRLz1/wA3c9C8O6fdaVoVhY3t013cwQLHJO3V2A5NaNFFfQJWVj8WnNzk5PdhRRRTJI5ED9evrUJUqcGrB601l3CgdiIUopMYOKUUCOdNa+k2nlx+e4+Zvu+wrPs4PtNwqfw9W+ldAAAMDgCtZy6AkLQOtFA61kMdRRRQIK8g/aOkiGj6PGYgZWuXKyY5VQvI/HI/KvWby8g0+2kurmRYoYxuZm7V5R4mvovifDc6GwW2csJdMkb/AJ6KD8r+zAn6VwY7E04JUZP3pbHucPp08XDEyXuQer7dPw3fkeEw28k+4qBtQZZjwFHuajk2Jk7/AJR/EeBXQaz4Y8QXHgq91XQLGGUWTOBBKxDsEHzybf4nznCkjAGBmul+Ffw1+yeEm1DxYs+sz6isd3JaCISbFAykaIeCfmye3HtXlxpJ2s9W7H6BjuKKWGm4KLk19y+et35I89gZevmhVIzuUZJ+leg/CzxtqHhnU1hjjvLzS522Swl87DkZdFx1AOSB1GfSui1j4baZpen3OkaRaaZZB7rzEub2EukIcjKqAy4yegzgEmqfh/wmLLxvp1vLaQ+XFALi9gjB8smNCVlTPK/OMH0Ps1XQTjO6fWxxYjO8NmGHnSqw15b+Xy2d+3me+0V5NpvxH1S31Qz3chns5GJMJAyik/wn1FdPqOvaha6zoup2Gppe6Pqtylk9k0ShoiykiRGHzZBHzBs8Z6V6GDzOjir+z3XT9T88x+Aq4OzqrR9UdlRRRXoHGNPWig9aKBjHXPNNFS1GRg0CZS0eHbE0p6scD6CtGo7ePyYI4/7qjNSU27sYUDrRQOtIB1RXV1DZW8lxcSLHFGNzOx4Aou7uCxt5Lm5lWKGMbmdjwBXlPiTxBqfjO6Nvp1rcvZRH5Y40JLH+82P0Fefj8fHCx0V5PZf10O7A4GWJlvaK3f8AXUq+MPF03iO58uItHYxn93Gern+83+HasbS8/wBp2YV2jJnQb1OCvzDkUt7pOoacAbyyuLcHoZEIB/GqyMyOrqcMpBB9DXwVetVnW9pWvc+7oUaUKPs6Ox6VJdW+q6fqV3Zw+S1rey2dzDxwytjfx/eGD+NeP+NdG+MF9LNoXh2SBNOv775NUiuiJUic/Km3rEqjAYoO2fWu4HioeDfEv9vzRNL4d8Rqouti7vs12ow3Hv1x3B46c91bWNlqtt9v0G/hureT5lVGDJ9AR936Gvs+Tml7akk+rX6r1PkMRTdOKjK6T2fn1T9GfPFh8N/2g/BWiFrTxBZ3DNdLi0muVuHxg5YPKuAvTK5z3r1jwjZ+JIfDOqa54rbTNP1U7lSQOHisbc7N67+4JUtjnGQBXY3scemWJvtd1KKytIhudppPu+31+ma8Q+IXxHl8VXCW9kXsfD1k4eJG+V7px0kcdgOoX8Tz0daa1nUjyrp/M2zTLMDVxM1Ck7pbvol+vobd1f8Ag3S547e71q9muG2kRQWmPMJ6RjcchjkdRx3rp4dUh8PahZ3ep2aLc24K22mQuGXT42+87t0edh17AcDrk+L+FfDV74/1hJSiwaNYyCW7u5x8iqDkj3Y9Ao9a9E17UE1TWLu8jBEcshKAjBCjgfoBXkYipHAUVKjFRnL56fM9StlssRi3CvVc6cVe21n52+9HuOn6hbanaR3dpKssMgyGH8j6GrFeKeFvFV14au8rmW0kP72HPX3Hoa9i03UrXVrOO7tJRJE44I7H0Poa9zLMzhjIdpLdfqj5/MstnhJ94vZ/5+ZOetFB60V6h5oU1+madSEZBoAWiiigAqO4uYrO3kuZ2CRRKXdj2AqSsrxUceG9TP8A07v/ACrOtNwpykuiZdKKnNRfVnmHi7xfceJLjy03RWMZ/dx92/2m9/5VY8D+LIPDjXUV2kjQTAMPLGSGH+Ire8NeGfCt1YWkzzR3Vy6EuHlx82ORsz2plt4K8JXcywW+sSTSt91EmQk/hivkIYTGurHFKcXJ+f4fj0PrJYvBeylhXCSivL8fw6k4+Jmj3rG3vNPnFs/ysXCuMe61zfi3wvDp8aarpTibTJ+QVOfLJ7fT/wDVXRr8PvDb3bWa6lcG5UZaESruA+mK19E0TSLOC90a3vnvI24mtpHVjH2PAHH/ANauuWExOKi6eK5fJq10+3mjkji8NhZKphebzT2a7+p5XYamLaGezuraK+065GJ7SYZR/cejDsRWfL4H0+SU3HhfxRJpUj9bXUS67fYTR8kfUZrtdd8N+F9Ks2kh1aWafeEEaSI5U55JAGeBmteW08C6TpcMkqx3Syj5XDF5H9TweP0rkwlLEUL05zjaOur29GtUelVx1N2qUYyvJ20W9u6ej/M8rufAfi67VkmuvCsuePtU+oNMyj/ZLklfwxTLX4aaJaSLceJvEJ1Z0ORZaYpWMn0MjdvoM12Wr+HLGawbWPD8zz2Sttlik4eA+/tWta+FPCX2aL7Tr6eeVHmbJ0C7u+OOlb+3xE5NQhFO27d1byKeMUadnN2b1UY2d/Pe39WOTvdV8+2isLO2h0/TYP8AU2duMIvuf7ze5qhXps/w58PWsBuJ7+6jhABMjSKFAPTnFNuPh94btIFuLjUriKF8bXeVQrZ5GDiuGtk+MqSc6jTfqKlnGDhFRgnb0/rU80ra8M+J7vw3eeZETJbuf3sJPDD1Hofeuxu/h/4asESS71KeBHOFaSVVDH24pnifwz4WtbC7nSeO1ukUFVSTPzdhsz3pQyrFYduqpJOOu4TzXC4hKk4tqWmx21hfQ6nZQ3tuSYplDLkYNWKxPBfPhbTf+uX9TW3X2uHm6lKM3u0mfG14KFSUF0bQUUUVsZBRRRQIKyPFpx4Z1P8A64NWvWP4w/5FfU/+uBrDFfwZ+j/I3w38aHqvzPEgSDkEg+or1zR/Dfh7RX0+5iObuUfuZHkJMhK5OB06ZryKus8J+KrWzntItYRpI7Qt9mnGSYdwwQR3H8q+GyjEUaVW1VLW1m+mp9tm+HrVad6Tel7pdTuoDoQ8VzLErDWPLzIfmxtwPw6YrJ8Kf8jv4h+v/s1Z9lr+mS/ESW+W5UW0sPlLK3CltoHfp0p+h6xZ6Z481dbqURrcyFEc/d3bs8ntmvcWKpzqQldJKpLb0dn8+54bw1SEJxs23CL19VdfLsYGm+GYdd1G5VtXtLVzM+ImyZD8x7HA/Wrx+F2sCYoLiz8vPEm48j6Yrlb4/wCn3JB/5avg/wDAjXU+FfH1zpjpaam73FmeA55eL8e49q8TDSwU5+zxEba7p/me3iY42EPaYeV9Nml+B00Gl6b4I8N3kV3crK9wjb93BkbaQFVa5Twz4Gi8RWCXi6kI8MUliEeWUj3z3FXfHXhVVj/tzTXMttJhpFDFgoPRlP8Ad/lXLaNrt/oNz59jNsLcOhGVce4rqxlWlTxEaWIpfu4rSz6PrfS5y4OlVqYeVXD1f3knrddunWx23iLxfpNnoEuiWBmnlEX2Y+YhXYAMEnPU1J47/wCRL03/AHof/QDWFdeO4b397ceHtNlusf65xnn1Ixz+dX/FXiKy17whbtBIonimjEsOMFTtPQelbyxkKsK3vp+7ZKzWi9epzxwdSlUo+417127p6v0LvxQH/El07/rr/wCyV5uSWOSST6mu48ba7Y674d0+W0lyyTYeNuGQ7O4/rXDV5mczjPE80HdNL8j1MlhKGG5ZKzTf5ntfgr/kVdN/65f1NbdYfgn/AJFXTv8Arl/7Ma3K+4wf+70/RfkfE4v+PP1f5hRRRXSc5Fay+fbxyf3lBP1qWsvQbjfC8JPKHI+hrUoG0FY3jL/kV9S/64n+YrZrF8Z/8itqX/XH+ornxf8AAn6P8jbC/wAeHqvzPE6KKK/MD9NLNhp11ql0trZwtNM3RV9PU+grVTwbqNwsptZrK8li/wBZDBOGdfw7/hVn4e6pDpuulbh4o4rmMxl34weo59+lbmp+E9O0fUY5dK1yLTbxW3lLiUcA9AB1x9a9jC4CFWgqu+tnqlbta+542Lx86Vd0ttLrRu/e9tvkefSRvE7RyIyOpwysMEGm169qPh3TNfeODVXt01VEDu1q+1mX1IPb+VcrqOi+FUnuJp9YWFSwWKG0AfCgAZPXJ9enNGIyapS1UlbzaX3hh85p1NHF38lf7i/4C1QSeG9Utr8g2dspwz9ArA5X/PrXnldlb+Dr29RrCHWoRaBRcxIwYCWNhxJj9DnpVP8A4Q+z/wChm0f/AL7qsTQxNWlTg4/CmrtrX8dkTha+GpVak1L4mnZJ6fhuzmaK7BPBC2cUV8+u6V5EhIR3J2OfQHv0NctfQC2vJoRLFMEYgSRHKsPUGvOr4SrRSdRWv6Ho0MZTryapu9vUgooormOo9q8E/wDIq6b/ANcv6mtysTwWMeFdNyMfuv6mtuv07B/wKfovyPzPF/x5+r/MKZK/lxM3oKfVLU5tkaxg8scn6V0MwRg6fefZLpJCfl6N9K6oEEAg5B5Brh91dDoGoCaL7LIfnQfL7r/9alFlzXU2KbJFHPG0UqK8bghlYZBFOoHWqauZnk/jTwTJobte2Ss9gx5HUwn0Pt71yNfQ0kaTI0cih0YYZWGQRXlXjXwQ+jM9/p6M9ixyyDkwn/4n+VfG5xk3sr16C93qu3/A/I+wyjOPaWoV373R9/8Ag/mcna8XUGenmL/OvS9Zj0yTxFfyXGnHU7xIoPJtw3VTnLD1xx+FeX1IJ5VdXEsgdBhWDHK/Q15OExqoRcXG92n9ya/U9TGYJ15KSlaya/FP9D2E31kfF0lkLNBeC03G53c7f7mP1rntPsfBut6dZRStFa3mVR1V9sjvnBB9QfX3rgBczrOJxNIJgc+ZuO7PrmowxDbgSGznI65ruqZ0pv3qaau9+zt+Om5xU8lcF7tRp2W3dX/A9U0vXLa/1i/sV0w2klnavDEzNhtg6qV6dcGq+nTaZLpts5OkposVsPtCSIDOZccj2Oe/U1lW32LxzbR77lbHXoF2+YTgXAHQ/X6c/hWVf+CL3SLaW51O5tbeNAdgD7mlbsFH+cV2yxVblVSMVOOuui+T7W2a6nDDC0eZ05ycJaK2r+a733T6HS6xfxzafdO93pL6I1uwtbeJR5ocj5eOoIPWvN6KK8HGYx4mSk1a39fd2R7+Dwaw0XFO9/6+/uwrtPA/gdtVZNR1FCtmDmOM8GY//E/zpfA/gdtVZNR1KMrZg5jjPBmPr/u/zr1JVVFCqAqgYAA4Ar28nybntXrrTou/m/I8XOM45L0KD16vt5IaEVAEVQqqMAAYAFLSt1pK+wPkRCQBk8AVgXd19onZx93ov0q7rN8Ik+zofncfN7CsXfWcn0Liupmb6fFcPBIskbbXU5Bqt5lJ5lRc2sd3pmpR6lb71wJF4dPQ/wCFXB1rz6zv5rGdZoWww6jsR6Gu00vVoNTi3RnbIv34yeR/iK0jK5jOFtS/SOiyIUdQysMEEZBFG4UbhVkHlvjbwM2lM+o6ahazJzJEOTD7/wC7/KuKr6GbaylWGQRgg964XVvhfBeXrz2N4tpE/JiMe4Kfbnp7V8nmmRScvaYVb7r/ACPqsszyKj7PEvbZ/wCZ57bWX2iJpTPFGFYKd555IGfpz+lXJtBSKIyDU7KQABsIxJxkD0966sfCV++rJ/34/wDr0o+Ep76uPwg/+yrz45PiUrOlf5r/ADO6eb4du6rWX+F/5HLf2DAm4nV7PKZztJPPOMevSo7rSXEpVtSt7jbH5m4SEjHpz3rrT8JW7asv4wf/AGVMPwlm7arF+MJ/xqpZTibWVH/yb/gkxzXD3u63/kv/AADgK7XwP4HbVWTUdRjK2anMcZ6zH1/3f51qaT8LY7a+SbULxLmBOfKRCu4+/PSu9UKihVUKoGAAOAK7cryKSl7TFLbZf5nJmmeRcfZ4Z77v/IVVVFCqoVQMAAcAUtJuFG4V9afKA3Wqeo6hHp8G9sF24RfU/wCFJqeqwabHuc7pCPljB5P/ANauPur+W8maaVsseg7AegqJSsXGNyeS5eaRpHbczHJNJ5lVPMpfMrK5rYo76TzKr+ZRvpXNLFjzKfDdS28qywuyOvRgap7/AHpd9K47HbaT4thuNsV9iGToJP4W+vpXQKwYBlIIPII6GvKDJV3T9evtMOIJjs7xtyp/Dt+FXGrbcylR7HpdFczY+ObSXC3kLwN/eT5l/wAa3LXVLG+H+j3UMh9A3P5da1Uk9jFwa3RaoooqiQooooAKKq3eqWNiP9JuoYz6Fufy61h33jm0iBWzhedv7z/Kv+NS5JblKLex0pIUFmIAHJJ6Cuf1XxZBb7orHE0nTzP4V+nrXK6hr17qZxPMdn/PNeFH4d/xql5lZSq9jWNLuXpruS4kaWWQu7dWJpvm1TElHme9Z3NLF0S+9L5lUxJ70okp3FY//9k=";
 document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);$('fav').href=LOGO;
 const hh=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');hh();addEventListener('resize',hh);
+let lastPay='';
+const upiOK=()=>!!UPI_ID&&!(OV.cfg&&OV.cfg.on===false);
+function payR(o){
+  const u=UPI_ID,n=PAYEE_NAME,b=$('upi');
+  if(o.pay!=='online'){b.innerHTML='<div class="pnote" style="text-align:center">Please pay at the counter.</div>';return}
+  if(o.pstat==='paid'){b.innerHTML='<div class="pok">Payment confirmed. Thank you!</div>';return}
+  if(o.pstat==='claimed'){b.innerHTML='<div class="pwait">Payment submitted. Waiting for the restaurant to confirm.</div>';return}
+  b.innerHTML=`<a class="upi" href="upi://pay?pa=${encodeURIComponent(u)}&pn=${encodeURIComponent(n)}&am=${o.total}&cu=INR&tn=${o.id}">Pay &#8377;${o.total} via UPI</a><input class="inp" id="utr" placeholder="UPI reference number (optional)" style="margin-top:10px"><button class="pb" id="paidBtn" style="margin-top:0">I have paid</button><p class="pnote">Open your UPI app and pay, then come back and tap "I have paid".</p>`;
+}
+$('upi').onclick=async e=>{if(e.target.id!=='paidBtn'||!myOrder)return;e.target.disabled=true;await DB.patch(myOrder,{pstat:'claimed',utr:($('utr')||{}).value||''});pollMine()};
 async function loadImgs(){if(!FIREBASE_DB)return;try{const j=await (await fetch(FIREBASE_DB+'/menuimg.json')).json();if(j&&!j.error){IMG=j;LS.set('mm_img',j);render()}}catch(e){}}
 function shrink(f){return new Promise((ok,no)=>{const r=new FileReader();r.onerror=no;r.onload=()=>{const im=new Image();im.onerror=no;im.onload=()=>{const S=360,m=Math.min(im.width,im.height),c=document.createElement('canvas');c.width=c.height=S;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,S,S);ok(c.toDataURL('image/jpeg',.72))};im.src=r.result};r.readAsDataURL(f)})}
 async function setImg(id,d){
@@ -483,7 +526,9 @@ $('kmenu').onclick=e=>{
   else if(d.a==='new')openEdit(0);else if(d.a==='restore')restoreAll();
 };
 async function loadMenu(){if(!FIREBASE_DB)return;try{const j=await (await fetch(FIREBASE_DB+'/menu.json')).json();OV=(j&&!j.error)?j:{};LS.set('mm_menu',OV);build();tabsR();render();if($('kmenu').style.display==='block')mRender()}catch(e){}}
-$('kview').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;document.querySelectorAll('#kview .kb').forEach(x=>x.classList.toggle('on',x===b));const m=b.dataset.v==='m';$('kOrders').style.display=m?'none':'block';$('kmenu').style.display=m?'block':'none';if(m)mRender()};
+$('kview').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;document.querySelectorAll('#kview .kb').forEach(x=>x.classList.toggle('on',x===b));$('kOrders').style.display=v==='o'?'block':'none';$('kmenu').style.display=v==='m'?'block':'none';$('kset').style.display=v==='s'?'block':'none';if(v==='m')mRender();if(v==='s')setR()};
+function setR(){const on=!(OV.cfg&&OV.cfg.on===false);$('kset').innerHTML=`<div class="sbox"><h3>Online Payment (UPI)</h3>${UPI_ID?`<p class="kview-note">Customers pay to: <b>${esc(UPI_ID)}</b></p><label class="chk"><input type="checkbox" id="sOn"${on?' checked':''}> Accept online payments</label><button class="pb" id="sSave">Save</button><p class="kview-note" id="sMsg"></p><p class="kview-note">To change the UPI ID, edit <b>UPI_ID</b> at the top of index.html. It is kept in the file for safety, so no one can redirect payments from outside.</p>`:`<p class="kview-note">Online payment is off. To turn it on, put your UPI ID in <b>UPI_ID</b> at the top of index.html and upload the file again.</p>`}</div>`}
+$('kset').onclick=async e=>{if(e.target.id!=='sSave')return;OV.cfg={on:$('sOn').checked};await pushMenu('cfg');$('sMsg').textContent='Saved. Online payment is '+(OV.cfg.on?'ON.':'OFF.')};
 loadImgs();loadMenu();
 render();bar();pollMine();route();
 </script>
